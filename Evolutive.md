@@ -124,7 +124,7 @@ Le ragioni teoriche sono tre:
 3. **Trasformazione in Encoder Bidirezionale (`LLM2Vec`, BehnamGhader et al., 2024):** i decoder usano attenzione causale (ogni token vede solo il passato). Rimuovendo la maschera causale (o combinando mean pooling + last-token pooling) durante il fine-tuning LoRA, ogni token del paragrafo osserva sia l'inizio sia la chiusura del testo.
 
 #### Come addestrarli con risorse limitate (QLoRA — Dettmers et al., 2023)
-Con **QLoRA** (pesi base quantizzati a 4-bit NormalFloat `NF4` + adattatori LoRA in `bf16`/`fp16` di rango $r \in \{16, 32\}$ su `q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj`), un modello da **7B–9B** si addestra tranquillamente su una singola GPU Kaggle (`T4 16GB` o `P100 16GB`, o ancora meglio `2x T4`) in ~15–25 minuti per fold (dato che i nostri testi sono brevi, ~150–300 token!).
+Con **QLoRA** (pesi base quantizzati a 4-bit NormalFloat `NF4` + adattatori LoRA in `bf16`/`fp16` di rango $r \in \{16, 32\}$ su `q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj`), un modello da **7B–9B** si addestra tranquillamente su una singola GPU da 16 GB VRAM (es. `T4 16GB` o `P100 16GB`, o ancora meglio `2x T4`) in ~15–25 minuti per fold (dato che i nostri testi sono brevi, ~150–300 token!).
 
 #### Perché servono almeno 2–3 backbone di famiglie diverse
 - **`Qwen2.5-7B` / `Qwen3-8B` / `Qwen2.5-14B`**: vocabolario BPE e pre-training molto vicini all'ecosistema asiatico (`qwen3.8-max`, `glm-5.3*`, `kimi-k3`).
@@ -280,44 +280,44 @@ Supponiamo che sul cluster del prompt nascosto $p_{\text{test}}$, il nostro ense
 
 **Come validarlo in sicurezza (Zero Azardo!):**
 1. **Validazione locale su `valid_df`:** nascondiamo `prompt_id` sui 539 testi di `valid_df` (30 prompt), eseguiamo il clustering puramente semantico e misuriamo (a) la purezza dei cluster ricostruiti rispetto ai veri `prompt_id`, e (b) il guadagno reale in Balanced Accuracy di **Prompt-Relative Z-Scoring + Hungarian** rispetto all'`argmax`.
-2. **Guardrail a runtime su Kaggle:** nel notebook di submission, controlliamo automaticamente la qualità dei cluster sul test nascosto (es. *silhouette score* e percentuale di cluster con dimensione $17\text{--}18$). Attiviamo Hungarian/Sinkhorn intra-cluster **solo** se la struttura a griglia viene confermata statisticamente; altrimenti fallback automatico a *Soft Sinkhorn* globale!
+2. **Guardrail a runtime in inferenza:** durante la predizione finale sul test set, controlliamo automaticamente la qualità dei cluster sul test nascosto (es. *silhouette score* e percentuale di cluster con dimensione $17\text{--}18$). Attiviamo Hungarian/Sinkhorn intra-cluster **solo** se la struttura a griglia viene confermata statisticamente; altrimenti fallback automatico a *Soft Sinkhorn* globale!
 
 ---
 
-## 4. Strategia Hardware e Workflow Kaggle Offline
+## 4. Strategia Hardware e Separazione Training/Inferenza
 
-Il tuo ambiente locale (`GTX 1650 4 GB VRAM`, `16 GB RAM`) e le risorse gratuite Kaggle (`GPU T4 x2` / `P100 16 GB`, **internet disabilitato** in fase di submission) vanno orchestrati con una separazione netta tra **sviluppo/validazione**, **training pesante** e **inferenza offline**:
+L'hardware di sviluppo locale (`GTX 1650 4 GB VRAM`, `16 GB RAM`) e le risorse GPU dedicate ai modelli pesanti (`GPU T4 x2` / `P100 16 GB`, con inferenza finale offline) vanno orchestrati con una separazione netta tra **sviluppo/validazione**, **training pesante** e **inferenza**:
 
 ```mermaid
 flowchart LR
-    subgraph LOC["Locale (GTX 1650 4 GB / 16 GB RAM)"]
+    subgraph LOC["Sviluppo & Tabellare (CPU / RAM locale)"]
         L1["EDA, Feature Engineering Stilometrico & POS"]
         L2["Gestione 5-Fold CV unificata (folds.csv)"]
         L3["Modelli TF-IDF / Linear / LGBM / CatBoost"]
         L4["Stacking Livello 2, Calibrazione & Post-Processing su OOF"]
     end
 
-    subgraph KTR["Kaggle Training Notebooks (GPU T4 x2 / P100, Internet ON)"]
+    subgraph TRN["Training Neurale (GPU T4 x2 / P100)"]
         K1["Estrazione Feature Observer LLMs (PPL / Binoculars / Fast-DetectGPT)"]
         K2["Fine-Tuning 5-Fold: DeBERTa-v3-large & ModernBERT-large"]
         K3["Fine-Tuning 5-Fold QLoRA: Qwen2.5-7B/14B + Gemma-2-9B + Llama-3.1-8B"]
-        K4["Esporta pesi LoRA + OOF .npy come Kaggle Dataset privato"]
+        K4["Esporta pesi LoRA + OOF .npy"]
     end
 
-    subgraph KSUB["Kaggle Submission Notebook (GPU T4 x2, Internet OFF)"]
-        S1["Carica pesi pre-addestrati dal Dataset privato"]
+    subgraph SUB["Inferenza Finale Offline (GPU T4 x2)"]
+        S1["Carica pesi pre-addestrati dei rami attivi"]
         S2["Inferenza Ensemble 5-Rami su ~4.000 testi nascosti"]
-        S3["Stacking Calibrato + Post-Processing -> /kaggle/working/submission.parquet"]
+        S3["Stacking Calibrato + Post-Processing -> submission.parquet"]
     end
 
-    LOC -->|"Codice & fold"| KTR
-    KTR -->|"OOF .npy"| LOC
-    KTR -->|"Pesi LoRA / Checkpoint"| KSUB
-    LOC -->|"Pesi Stacking & Soglie"| KSUB
+    LOC -->|"Codice & fold"| TRN
+    TRN -->|"OOF .npy"| LOC
+    TRN -->|"Pesi LoRA / Checkpoint"| SUB
+    LOC -->|"Pesi Stacking & Soglie"| SUB
 ```
 
-> **Perché il training NON va fatto dentro il notebook di submission:**  
-> Addestrare 5 fold di un LLM 7B–14B con QLoRA richiede ore, mentre fare inferenza su ~4.000 brevi paragrafi (~200 token medi) con `vLLM` o PyTorch in `fp16`/`bf16` + batch size 32 richiede solo **3–6 minuti per modello** su `2x T4`! Salvando gli adattatori LoRA (pochi decine di MB ciascuno) in un Kaggle Dataset privato, il notebook di submission resta velocissimo, deterministico e 100% offline.
+> **Perché il training NON va fatto insieme all'inferenza finale:**  
+> Addestrare 5 fold di un LLM 7B–14B con QLoRA richiede ore, mentre fare inferenza su ~4.000 brevi paragrafi (~200 token medi) con `vLLM` o PyTorch in `fp16`/`bf16` + batch size 32 richiede solo **3–6 minuti per modello** su `2x T4`! Salvando gli adattatori LoRA (pochi decine di MB ciascuno) separatamente, la pipeline di inferenza resta veloce, deterministica e 100% offline.
 
 ---
 
@@ -330,14 +330,14 @@ Se vuoi studiare e implementare il piano nel modo più efficiente possibile, que
    - Testare in locale la **validazione dell'ipotesi di Prompt Clustering + Hungarian** nascondendo `prompt_id` su `valid_df` (costo: 10 minuti di codice, potenziale informativo enorme!).
 2. **Fase B — Potenziamento del Ramo Tabellare/Stilometrico (Locale):**
    - Aggiungere POS-tag n-gram (via `spacy` / `nltk`), statistiche sintattiche, feature di tokenizzazione (quanti token BPE produce il testo su tokenizer diversi!) e **Specialisti Intra-Famiglia** su TF-IDF + stilometria.
-3. **Fase C — Primo Backbone Neurale: `DeBERTa-v3-large` & `ModernBERT-large` (Kaggle GPU):**
+3. **Fase C — Primo Backbone Neurale: `DeBERTa-v3-large` & `ModernBERT-large` (GPU):**
    - Pipeline pulita 5-fold con preservazione caratteri Unicode, LLRD, Attention Pooling + stilometria, Multi-Sample Dropout e AWP.
    - Verifica immediata dell'ensemble `Baseline + DeBERTa + ModernBERT`.
-4. **Fase D — Observer LLMs / Surprisal Features (`Fast-DetectGPT` + `Binoculars` + `Sniffer`) (Kaggle GPU $\rightarrow$ Locale):**
-   - Un solo notebook Kaggle estrae le feature di log-probabilità da 3–4 osservatori open-weight (`Qwen2.5`, `Gemma-2`, `Llama-3.1`, `GLM-4`) su `train.csv` e le salva in parquet; poi in locale iteri velocissimo su **CatBoost / LightGBM / MLP**!
-5. **Fase E — Fine-Tuning Decoder LLMs (7B–14B) con QLoRA + `LLM2Vec` + Hard-Negative `SupCon` (Kaggle GPU):**
+4. **Fase D — Observer LLMs / Surprisal Features (`Fast-DetectGPT` + `Binoculars` + `Sniffer`) (GPU $\rightarrow$ Locale):**
+   - Un unico pass di estrazione calcola le feature di log-probabilità da 3–4 osservatori open-weight (`Qwen2.5`, `Gemma-2`, `Llama-3.1`, `GLM-4`) su `train.csv` e le salva in parquet; poi in locale iteri velocissimo su **CatBoost / LightGBM / MLP**!
+5. **Fase E — Fine-Tuning Decoder LLMs (7B–14B) con QLoRA + `LLM2Vec` + Hard-Negative `SupCon` (GPU):**
    - Il salto maggiore verso il 75%+: addestramento 5-fold su 2–3 backbone diversi (`Qwen`, `Gemma`, `Llama/Mistral`) con batch raggruppati per prompt e loss `CE + Hard-Negative SupCon`.
-6. **Fase F — Stacking Calibrato (Livello 2) + Post-Processing (Livello 3) + Submission Offline:**
+6. **Fase F — Stacking Calibrato (Livello 2) + Post-Processing (Livello 3) + Inferenza Offline:**
    - Temperature Scaling su ogni OOF, Meta-Learner validato in Nested GroupKFold, Specialisti Intra-Famiglia, Sinkhorn / Class Multipliers (e Hungarian con guardrail se confermato).
 
 ---
@@ -366,7 +366,7 @@ Tutti gli articoli seguenti sono fonti reali e direttamente applicabili agli ste
 7. **BehnamGhader, P., Adlakha, V., Mosbach, M., Bahdanau, D., Chapados, N., & Reddy, S. (2024).** *LLM2Vec: Large Language Models Are Secretly Powerful Text Encoders.* — [arXiv:2404.05961](https://arxiv.org/abs/2404.05961)  
    *Come abilitare attenzione bidirezionale nei decoder LLM per trasformarli in encoder potentissimi.*
 8. **Dettmers, T., Pagnoni, A., Holtzman, A., & Zettlemoyer, L. (2023).** *QLoRA: Efficient Finetuning of Quantized LLMs.* NeurIPS 2023 — [arXiv:2305.14314](https://arxiv.org/abs/2305.14314)  
-   *Fine-tuning di LLM 7B–14B con quantizzazione 4-bit NF4 su singole GPU Kaggle.*
+   *Fine-tuning di LLM 7B–14B con quantizzazione 4-bit NF4 su singole GPU da 16 GB.*
 9. **He, P., Gao, J., & Chen, W. (2021).** *DeBERTaV3: Improving DeBERTa using ELECTRA-Style Pre-Training with Gradient-Disentangled Embedding Sharing.* — [arXiv:2111.09543](https://arxiv.org/abs/2111.09543)  
    *Encoder di riferimento con attention relativa disaccoppiata e pre-training RTD.*
 10. **Warner, B., Chaffin, A., Clavié, B., Weller, O., Hallström, O., et al. (2024).** *Smarter, Better, Faster, Longer: A Modern Bidirectional Encoder for Fast, Memory Efficient, and Long Context Finetuning and Inference (ModernBERT).* — [arXiv:2412.13663](https://arxiv.org/abs/2412.13663)  

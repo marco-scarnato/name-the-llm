@@ -16,6 +16,11 @@ outputs/
 *.pt
 *.bin
 *.safetensors
+*.npy
+
+# Heavy artifacts (keep light JSON/CSV tracking files versioned)
+artifacts/models/
+artifacts/features/
 
 # Jupyter
 .ipynb_checkpoints/
