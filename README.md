@@ -10,7 +10,11 @@ Workspace locale per analisi esplorativa, feature engineering stilometrico, vali
   - `test.csv`: 3 testi segnaposto con colonne `id`, `text`.
   - `sample_submission.parquet`: schema di esempio (`id`, `model`).
 - **Protocollo CV unificato (`artifacts/folds.csv`):** 5-fold `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` raggruppato per `prompt_id` (zero *topic leakage*).
+- **Workflow a 2 Notebook Self-Contained (pronti da copiare cella per cella su Kaggle):**
+  1. `notebooks/01 - training.ipynb` — Training, 5-fold CV, GPU/CUDA setup, Stacking Livello 2 ed esportazione artefatti in `artifacts/`.
+  2. `notebooks/02 - execution.ipynb` — Richiamo dei modelli addestrati (o modalità `New Baseline` inline), visualizzazione dello stack utilizzato e costruzione/validazione di `submission.parquet`.
 - **Piano Evolutivo:** descritto in [Evolutive.md](Evolutive.md), organizzato in step incrementali (`E1` -> `E6`) sullo stesso protocollo di validazione.
+- **Istruzioni Antigravity:** definite in [AGENTS.md](AGENTS.md) e `.agents/skills/kaggle-notebooks/SKILL.md`.
 
 ---
 
@@ -29,8 +33,12 @@ name-the-llm/
 │   ├── test.csv
 │   └── sample_submission.parquet
 ├── notebooks/
+│   ├── 01 - training.ipynb          # Notebook principale di Training (self-contained, GPU/CUDA)
+│   ├── 02 - execution.ipynb         # Notebook di Execution, Stack & Submission (self-contained)
 │   ├── baseline.ipynb               # Notebook starter originale
 │   └── new_baseline_self.ipynb      # Notebook esplorativo baseline locale
+├── .agents/                         # Skill Antigravity per il workflow a 2 notebook
+├── AGENTS.md                        # Regole Antigravity del repository
 ├── src/
 │   ├── env.py                       # Percorsi del workspace locale e info hardware
 │   ├── folds.py                     # Generazione e validazione anti-leakage dei fold canonici

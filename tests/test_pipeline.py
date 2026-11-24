@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import json
 import sys
 import tempfile
 import unittest
@@ -108,6 +110,30 @@ class TestPipelineCore(unittest.TestCase):
             self.assertTrue(out_pq.exists())
             self.assertEqual(len(sub), len(self.test_df))
             self.assertEqual(list(sub.columns), ["id", "model"])
+
+    def test_self_contained_notebooks_valid_and_no_external_src(self) -> None:
+        forbidden = {
+            "src", "env", "folds", "evaluation", "postprocess",
+            "stage_baseline", "pipeline_runner", "features", "train_baseline", "eda",
+        }
+        for nb_name in ("01 - training.ipynb", "02 - execution.ipynb"):
+            nb_path = ROOT / "notebooks" / nb_name
+            self.assertTrue(nb_path.exists(), f"Missing {nb_path}")
+            nb = json.loads(nb_path.read_text(encoding="utf-8"))
+            self.assertGreaterEqual(len(nb["cells"]), 7)
+            for idx, cell in enumerate(nb["cells"]):
+                if cell.get("cell_type") != "code":
+                    continue
+                src = "".join(cell.get("source", []))
+                tree = ast.parse(src, filename=f"{nb_name}#cell{idx}")
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            top = alias.name.split(".")[0]
+                            self.assertNotIn(top, forbidden, f"Forbidden import {top} in {nb_name}")
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        top = node.module.split(".")[0]
+                        self.assertNotIn(top, forbidden, f"Forbidden from-import {top} in {nb_name}")
 
 
 if __name__ == "__main__":
