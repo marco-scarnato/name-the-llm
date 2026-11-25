@@ -1,0 +1,109 @@
+{
+  "name": "e1_tfidf_stylo_logreg",
+  "balanced_accuracy": 0.40190405170270943,
+  "exact_accuracy": 0.4020007410151908,
+  "log_loss": 1.8005838127120741,
+  "family_accuracy": 0.7154501667284179,
+  "within_family_accuracy": 0.5618850336613154,
+  "within_family_error_share": 0.5241635687732342,
+  "ece": 0.05225777056759339,
+  "per_class_recall": {
+    "claude-fable-5": 0.14093959731543623,
+    "claude-opus-4-6": 0.52,
+    "claude-opus-4-8": 0.3466666666666667,
+    "claude-opus-5": 0.6,
+    "claude-sonnet-5": 0.4266666666666667,
+    "gemini-3.1-pro-preview": 0.7666666666666667,
+    "gemini-3.6-flash": 0.43333333333333335,
+    "gemini-3.7-flash": 0.43333333333333335,
+    "gemini-3.8-flash": 0.41333333333333333,
+    "glm-5.3": 0.2,
+    "glm-5.3-flash": 0.17333333333333334,
+    "gpt-5.5": 0.42,
+    "gpt-5.6-luna": 0.37333333333333335,
+    "gpt-5.6-sol": 0.23333333333333334,
+    "gpt-5.6-terra": 0.2866666666666667,
+    "gpt-6-astra": 0.64,
+    "kimi-k3": 0.3333333333333333,
+    "qwen3.8-max": 0.49333333333333335
+  },
+  "top_confusions": [
+    {
+      "count": 42,
+      "true": "gemini-3.8-flash",
+      "pred": "gemini-3.7-flash"
+    },
+    {
+      "count": 39,
+      "true": "gemini-3.7-flash",
+      "pred": "gemini-3.8-flash"
+    },
+    {
+      "count": 33,
+      "true": "glm-5.3",
+      "pred": "glm-5.3-flash"
+    },
+    {
+      "count": 29,
+      "true": "gemini-3.6-flash",
+      "pred": "gemini-3.7-flash"
+    },
+    {
+      "count": 29,
+      "true": "glm-5.3-flash",
+      "pred": "glm-5.3"
+    },
+    {
+      "count": 29,
+      "true": "gpt-5.6-terra",
+      "pred": "gpt-5.6-luna"
+    },
+    {
+      "count": 28,
+      "true": "gpt-5.6-sol",
+      "pred": "gpt-5.6-luna"
+    },
+    {
+      "count": 27,
+      "true": "gemini-3.7-flash",
+      "pred": "gemini-3.6-flash"
+    },
+    {
+      "count": 26,
+      "true": "gemini-3.6-flash",
+      "pred": "gemini-3.1-pro-preview"
+    },
+    {
+      "count": 26,
+      "true": "glm-5.3",
+      "pred": "claude-opus-5"
+    },
+    {
+      "count": 25,
+      "true": "claude-opus-4-8",
+      "pred": "claude-sonnet-5"
+    },
+    {
+      "count": 25,
+      "true": "gemini-3.6-flash",
+      "pred": "gemini-3.8-flash"
+    },
+    {
+      "count": 24,
+      "true": "claude-fable-5",
+      "pred": "glm-5.3-flash"
+    },
+    {
+      "count": 24,
+      "true": "gemini-3.8-flash",
+      "pred": "gemini-3.6-flash"
+    },
+    {
+      "count": 24,
+      "true": "gpt-5.5",
+      "pred": "qwen3.8-max"
+    }
+  ],
+  "stage": "e1_baseline",
+  "updated_at": "2026-11-25T22:16:53.122443+00:00"
+}
