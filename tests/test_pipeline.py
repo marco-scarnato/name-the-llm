@@ -116,7 +116,7 @@ class TestPipelineCore(unittest.TestCase):
             "src", "env", "folds", "evaluation", "postprocess",
             "stage_baseline", "pipeline_runner", "features", "train_baseline", "eda",
         }
-        for nb_name in ("01 - training.ipynb", "02 - execution.ipynb"):
+        for nb_name in ("00 - dataset.ipynb", "01 - training.ipynb", "02 - execution.ipynb"):
             nb_path = ROOT / "notebooks" / nb_name
             self.assertTrue(nb_path.exists(), f"Missing {nb_path}")
             nb = json.loads(nb_path.read_text(encoding="utf-8"))
@@ -134,6 +134,65 @@ class TestPipelineCore(unittest.TestCase):
                     elif isinstance(node, ast.ImportFrom) and node.module:
                         top = node.module.split(".")[0]
                         self.assertNotIn(top, forbidden, f"Forbidden from-import {top} in {nb_name}")
+
+    def test_augmented_fold_zero_leakage_and_primal_ridge(self) -> None:
+        from scipy.sparse import csr_matrix, hstack
+        from sklearn.linear_model import Ridge
+
+        folds_df, official_splits, classes = load_or_create_folds(self.train_df, env=None, force_recreate=True)
+        n_off = len(self.train_df)
+        p2f = folds_df.drop_duplicates("prompt_id").set_index("prompt_id")["fold"].to_dict()
+
+        # Simula righe esterne: 5 train_regen con source_prompt_id ufficiale + 5 indipendenti (fold=-1)
+        sample_pids = list(p2f.keys())[:5]
+        ext_df = pd.DataFrame({
+            "id": [f"ext_{i}" for i in range(10)],
+            "prompt_id": [f"ds1:tr_{p}" for p in sample_pids] + [f"ds2:ind_{i}" for i in range(5)],
+            "source_prompt_id": sample_pids + [""] * 5,
+            "fold": [p2f[p] for p in sample_pids] + [-1] * 5,
+        })
+        ext_folds = ext_df["fold"].to_numpy()
+        off_pids = folds_df["prompt_id"].astype(str).to_numpy()
+
+        for f_idx, (off_tr, off_va) in enumerate(official_splits):
+            ext_mask = (ext_folds == -1) | (ext_folds != f_idx)
+            tr_idx = np.concatenate([off_tr, n_off + np.where(ext_mask)[0]])
+            va_idx = off_va
+            # La validation resta solo sulle righe ufficiali 0..n_off-1
+            self.assertTrue(int(va_idx.max()) < n_off)
+            self.assertEqual(len(np.intersect1d(tr_idx, va_idx)), 0)
+            va_prompts = set(off_pids[va_idx])
+            tr_ext_spids = set(ext_df.loc[ext_mask, "source_prompt_id"]) - {""}
+            self.assertTrue(va_prompts.isdisjoint(tr_ext_spids))
+
+        # Verifica equivalenza Dual Ridge vs Primal LSQR Ridge (con sample_weight)
+        rng = np.random.default_rng(123)
+        X_tfidf = csr_matrix(rng.normal(0.0, 1.0, size=(80, 40)))
+        X_st = rng.normal(0.0, 1.0, size=(80, 10)).astype(np.float32)
+        y = np.arange(80) % 4
+        sw = rng.uniform(0.3, 1.5, size=80)
+        st_scale = 0.08
+        alpha = 1.5
+        y_oh = np.eye(4, dtype=np.float64)[y]
+
+        k_tr = (X_tfidf @ X_tfidf.T).toarray() + (st_scale ** 2) * (X_st.astype(np.float64) @ X_st.astype(np.float64).T)
+        sqrt_sw = np.sqrt(sw)
+        dual_w = sqrt_sw[:, None] * np.linalg.solve(
+            (sqrt_sw[:, None] * k_tr) * sqrt_sw[None, :] + alpha * np.eye(80),
+            sqrt_sw[:, None] * y_oh,
+        )
+        w_tfidf_dual = X_tfidf.T @ dual_w
+        w_st_dual = (st_scale ** 2) * (X_st.astype(np.float64).T @ dual_w)
+
+        X_comb = hstack([X_tfidf, csr_matrix(X_st * np.float32(st_scale))]).tocsr()
+        ridge = Ridge(alpha=alpha, fit_intercept=False, solver="lsqr", tol=1e-7, max_iter=2000)
+        ridge.fit(X_comb, y_oh, sample_weight=sw)
+        w_all = ridge.coef_.T
+        w_tfidf_primal = w_all[:40]
+        w_st_primal = w_all[40:] * st_scale
+
+        np.testing.assert_allclose(w_tfidf_primal, w_tfidf_dual, atol=1e-4, rtol=1e-4)
+        np.testing.assert_allclose(w_st_primal, w_st_dual, atol=1e-4, rtol=1e-4)
 
 
 if __name__ == "__main__":

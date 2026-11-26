@@ -10,9 +10,10 @@ Workspace locale per analisi esplorativa, feature engineering stilometrico, vali
   - `test.csv`: 3 testi segnaposto con colonne `id`, `text`.
   - `sample_submission.parquet`: schema di esempio (`id`, `model`).
 - **Protocollo CV unificato (`artifacts/folds.csv`):** 5-fold `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` raggruppato per `prompt_id` (zero *topic leakage*).
-- **Workflow a 2 Notebook Self-Contained (pronti da copiare cella per cella su Kaggle):**
-  1. `notebooks/01 - training.ipynb` — Training, 5-fold CV, GPU/CUDA setup, Stacking Livello 2 ed esportazione artefatti in `artifacts/`.
-  2. `notebooks/02 - execution.ipynb` — Richiamo dei modelli addestrati (o modalità `New Baseline` inline), visualizzazione dello stack utilizzato e costruzione/validazione di `submission.parquet`.
+- **Workflow a 3 Notebook Self-Contained (pronti da copiare cella per cella su Kaggle):**
+  1. `notebooks/00 - dataset.ipynb` — Costruzione e pulizia anti-leakage del dataset aumentato (`augmented_train.parquet`, `augmented_train_balanced.parquet`, `dataset_manifest.json`, `source_audit.csv`).
+  2. `notebooks/01 - training.ipynb` — Training (su dataset aumentato o solo ufficiale, con validazione OOF rigorosa sulle 2.699 righe ufficiali), 5-fold CV, GPU/CUDA setup, Stacking Livello 2 ed esportazione artefatti in `artifacts/`.
+  3. `notebooks/02 - execution.ipynb` — Richiamo dei modelli addestrati (o modalità `New Baseline` inline), visualizzazione dello stack utilizzato e costruzione/validazione di `submission.parquet`.
 - **Piano Evolutivo:** descritto in [Evolutive.md](Evolutive.md), organizzato in step incrementali (`E1` -> `E6`) sullo stesso protocollo di validazione.
 - **Istruzioni Antigravity:** definite in [AGENTS.md](AGENTS.md) e `.agents/skills/kaggle-notebooks/SKILL.md`.
 
@@ -33,6 +34,7 @@ name-the-llm/
 │   ├── test.csv
 │   └── sample_submission.parquet
 ├── notebooks/
+│   ├── 00 - dataset.ipynb           # Costruzione dataset aumentato anti-leakage (self-contained)
 │   ├── 01 - training.ipynb          # Notebook principale di Training (self-contained, GPU/CUDA)
 │   ├── 02 - execution.ipynb         # Notebook di Execution, Stack & Submission (self-contained)
 │   ├── baseline.ipynb               # Notebook starter originale
